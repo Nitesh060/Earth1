@@ -1,4 +1,4 @@
-# Bhumi AI — Rural Intelligence Platform
+# Rural Intelligence Platform
 
 > **Module 2: Farmer & Farm Management.** Modules 0 (foundation) and 1
 > (authentication) are complete; this adds the platform's first business
@@ -145,4 +145,3 @@ Each will be requested and built as its own module.
 
 ## License
 
-Proprietary — Annapurna Finance Private Limited / internal project.
