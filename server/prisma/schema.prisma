@@ -1,0 +1,139 @@
+// Bhumi AI — Prisma Schema
+// -------------------------------------------------------------------------
+// Module 0: foundation (datasource/generator only).
+// Module 1: Auth — User model.
+// Module 2: Farmer & Farm Management — the platform's first business
+// models. Farms deliberately do NOT store satellite polygons/NDVI yet —
+// that's Layer 1 (Rural Data Lake) / Layer 2 (AI Intelligence Engine)
+// territory, a future module. This module captures the ground-truth
+// records a field officer enters by hand: who the farmer is, and which
+// farms belong to them.
+// -------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Neon: use a pooled connection for `url` (PgBouncer, port 6543) and a
+  // direct connection for `directUrl` (port 5432) so Prisma Migrate can
+  // run schema changes outside the pooler. See docs/NEON_SETUP.md.
+  directUrl = env("DIRECT_URL")
+}
+
+// -------------------------------------------------------------------------
+// Auth (Module 1)
+// -------------------------------------------------------------------------
+enum Role {
+  ADMIN
+  BRANCH_MANAGER
+  LOAN_OFFICER
+  FIELD_OFFICER
+  FARMER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  password     String
+  role         Role     @default(FIELD_OFFICER)
+  phone        String?
+  isActive     Boolean  @default(true)
+
+  // Incremented on logout / password change to invalidate all previously
+  // issued refresh tokens without needing a server-side token blacklist.
+  tokenVersion Int      @default(0)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Module 2 relations
+  farmersCreated Farmer[] @relation("FarmerCreatedBy")
+  farmersManaged Farmer[] @relation("FarmerFieldOfficer")
+
+  @@map("users")
+}
+
+// -------------------------------------------------------------------------
+// Farmer & Farm Management (Module 2)
+// -------------------------------------------------------------------------
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+model Farmer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String   @unique
+  gender    Gender?
+  dateOfBirth DateTime?
+
+  // Address — kept as flat fields rather than a separate table; this is
+  // the granularity field officers actually collect on the ground.
+  village   String
+  block     String?
+  district  String
+  state     String
+  pincode   String?
+
+  // Stored masked/redacted at the API boundary (see farmer.service.js) —
+  // never returned in full over the wire.
+  aadhaarNumber String?
+
+  photoUrl  String? // Cloudinary URL — upload wiring is a future module
+  isActive  Boolean  @default(true)
+
+  createdById String
+  createdBy   User   @relation("FarmerCreatedBy", fields: [createdById], references: [id])
+
+  fieldOfficerId String?
+  fieldOfficer   User?   @relation("FarmerFieldOfficer", fields: [fieldOfficerId], references: [id])
+
+  farms     Farm[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([district, state])
+  @@index([fieldOfficerId])
+  @@map("farmers")
+}
+
+enum AreaUnit {
+  ACRE
+  HECTARE
+  BIGHA
+}
+
+model Farm {
+  id            String   @id @default(cuid())
+  farmerId      String
+  farmer        Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+
+  label         String   // e.g. "North plot", "Near canal"
+  village       String?
+  area          Float
+  areaUnit      AreaUnit @default(ACRE)
+
+  // Single reference point, not a polygon — satellite-verified acreage
+  // (Sentinel-2 AOI polygons) is Layer 1/2 work, not this module.
+  latitude      Float?
+  longitude     Float?
+
+  soilType      String?
+  irrigationType String?
+  primaryCrop   String?
+
+  isActive      Boolean  @default(true)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([farmerId])
+  @@map("farms")
+}
